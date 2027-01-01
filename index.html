@@ -688,7 +688,7 @@ function editSave(){
 }
 
 /* ---------- семья: синхронизация через GitHub Gist ---------- */
-var SYNC={code:null,gid:null,file:null,token:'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',
+var SYNC={code:null,gid:null,file:null,token:(function(){try{return localStorage.getItem('ghToken')||''}catch(e){return''}})(),
   etag:null,lastNet:0,pollT:null,polling:false,hbT:null,pendT:null,dirty:false,
   wait:false,wt:null,pr:{mom:0,dad:0},warned:false};
 var GHAPI='https://api.github.com';
@@ -842,6 +842,7 @@ function renderPres(){
   for(var i=0;i<els.length;i++)els[i].innerHTML=h;
 }
 function famCreate(){
+  if(!SYNC.token){toast('Сначала вставьте GitHub-ключ в профиле');openProfile();return;}
   var code=genFamCode();
   toast('Создаю семью…');
   var files={};files['bestfam-'+code+'.json']={content:gistState()};
@@ -870,6 +871,7 @@ function gistFind(code){
   return page(1);
 }
 function famJoin(){
+  if(!SYNC.token){toast('Сначала вставьте GitHub-ключ в профиле');openProfile();return;}
   var el=document.getElementById('famCode');var code=(el?el.value:'').trim().toUpperCase();
   if(code.length<4){toast('Введите код семьи');return;}
   toast('Ищу семью '+code+'…');
@@ -895,6 +897,14 @@ function copyCode(){var c=SYNC.code||'';if(!c)return;
 function fallbackCopy(t){var ta=document.createElement('textarea');ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
   document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);}
 
+function tokSave(){
+  var el=document.getElementById('ghToken');var t=(el?el.value:'').trim();
+  if(!t||t.indexOf('ghp')!==0){toast('Похоже, это не ключ GitHub — начинается на ghp_');return;}
+  SYNC.token=t;try{localStorage.setItem('ghToken',t);}catch(e){}
+  toast('Ключ сохранён');
+  if(SYNC.code){clearTimeout(SYNC.pollT);startSync();}
+  render();openProfile();}
+
 function openProfile(){
   var h=mHead('Профиль','Семья и синхронизация');
   if(SYNC.code){
@@ -904,12 +914,12 @@ function openProfile(){
       +'<div class="syncline presline">'+presLineHTML()+'</div>'
       +'<div class="mbtns"><button class="b3 grn sm" style="flex:1" data-act="fam-copy">Скопировать код</button></div>'
       +'<div class="hint">Введите этот код на втором телефоне: значок профиля в углу → «Войти по коду». Дела, покупки, деньги, заметки и журнал станут общими.</div>'
-      +'<div class="mbtns" style="margin-top:8px"><button class="b3 cor sm" style="width:100%" data-act="fam-leave">Выйти из семьи</button></div>';
+      +'<div class="plab">GitHub-ключ</div><div style="display:flex;gap:8px"><input type="text" id="ghToken" placeholder="ghp_…" autocapitalize="off" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="b3 grn sm" data-act="tok-save" style="white-space:nowrap">Сохранить</button></div><div class="hint">Ключ хранится только в этом телефоне — в коде файла его нет. Вставьте строку ghp_…, которую создали на GitHub.</div><div class="mbtns" style="margin-top:8px"><button class="b3 cor sm" style="width:100%" data-act="fam-leave">Выйти из семьи</button></div>';
   }else{
     h+='<div class="hint" style="margin:0 0 14px">Один создаёт семью и получает код, второй вводит код — и вы видите одни и те же дела в реальном времени.</div>'
       +'<div class="mbtns" style="flex-direction:column;gap:10px;align-items:stretch">'
       +'<button class="b3" data-act="fam-create">Создать семью</button>'
-      +'<div style="display:flex;gap:8px;align-items:stretch"><input type="text" id="famCode" placeholder="Код семьи" autocapitalize="characters" autocomplete="off" style="flex:1">'
+      +'<div class="plab">GitHub-ключ</div><div style="display:flex;gap:8px"><input type="text" id="ghToken" placeholder="ghp_…" autocapitalize="off" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="b3 grn sm" data-act="tok-save" style="white-space:nowrap">Сохранить</button></div><div class="hint">Ключ хранится только в этом телефоне — в коде файла его нет. Вставьте строку ghp_…, которую создали на GitHub.</div><div style="display:flex;gap:8px;align-items:stretch"><input type="text" id="famCode" placeholder="Код семьи" autocapitalize="characters" autocomplete="off" style="flex:1">'
       +'<button class="b3 grn" data-act="fam-join">Войти</button></div></div>';
   }
   openModal(h);updateSyncUI();
@@ -935,6 +945,7 @@ document.addEventListener('click',function(e){
     case 'profile':openProfile();break;
     case 'fam-create':famCreate();break;
     case 'fam-join':famJoin();break;
+    case 'tok-save':tokSave();break;
     case 'fam-copy':copyCode();break;
     case 'fam-leave':famLeave();break;
     case 'confirm-ok':if(confirmCb){var _c=confirmCb;confirmCb=null;closeModal();_c();}break;
