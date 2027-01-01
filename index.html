@@ -666,7 +666,37 @@ function editSave(){
 /* ---------- семья: синхронизация по коду (MQTT) ---------- */
 var SYNC={ws:null,code:null,cid:'c'+Math.random().toString(36).slice(2,10),st:'off',timer:null,tmo:null,pend:false,wait:false,wt:null,bi:0,rbuf:[],pingT:null,fbc:null};
 var confirmCb=null;
-var BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+var BROKERS=['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+function genFamCode(){var A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',c='';try{var a=new Uint8Array(6);crypto.getRandomValues(a);for(var i=0;i<6;i++)c+=A[a[i]%A.length];}catch(e){for(var j=0;j<6;j++)c+=A[Math.floor(Math.random()*A.length)];}return c;}
+function snapshot(){var s;try{s=JSON.parse(JSON.stringify(S));}catch(e){return {};}delete s.role;return s;}
+function updateSyncUI(){
+  var txt,cls;
+  if(SYNC.st==='on'){txt='Подключено';cls='#34a853';}
+  else if(SYNC.st==='conn'){txt='Подключаюсь…';cls='#e8a13c';}
+  else{txt='Нет сети — сохраняю локально';cls='#c05b4d';}
+  var els=document.querySelectorAll('.syncstat');
+  for(var i=0;i<els.length;i++){
+    var d=els[i].querySelector('.dot'),t=els[i].querySelector('span:last-child');
+    if(d)d.style.background=cls;
+    if(t)t.textContent=txt;
+  }
+}
+function toast(msg){
+  var c=document.getElementById('toastbox');
+  if(!c){c=document.createElement('div');c.id='toastbox';c.style.cssText='position:fixed;left:0;right:0;bottom:78px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:9999;pointer-events:none;';document.body.appendChild(c);}
+  var t=document.createElement('div');
+  t.textContent=msg;
+  t.style.cssText='background:rgba(43,32,28,.92);color:#fff;font-size:14px;font-weight:600;padding:10px 18px;border-radius:14px;box-shadow:0 4px 14px rgba(43,32,28,.3);opacity:0;transform:translateY(8px);transition:opacity .25s,transform .25s;max-width:86%;text-align:center;';
+  c.appendChild(t);
+  requestAnimationFrame(function(){t.style.opacity='1';t.style.transform='translateY(0)';});
+  setTimeout(function(){t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},300);},2400);
+}
+function askConfirm(title,sub,okText,cb){
+  confirmCb=cb;
+  openModal(mHead(title)+(sub?'<div class="hint" style="margin:2px 0 14px">'+esc(sub)+'</div>':'')
+    +'<div class="mbtns"><button class="b3 ghost" data-act="close-modal">Отмена</button>'
+    +'<button class="b3" data-act="confirm-ok">'+esc(okText||'ОК')+'</button></div>');
+}
 
 function utf8b(s){var bin=unescape(encodeURIComponent(s)),out=[];for(var i=0;i<bin.length;i++)out.push(bin.charCodeAt(i));return out;}
 function mlen(n){var b=[];do{var x=n%128;n=Math.floor(n/128);if(n>0)x|=128;b.push(x);}while(n>0);return b;}
@@ -844,6 +874,7 @@ document.addEventListener('click',function(e){
     case 'role-set':S.role=el.dataset.role;save();render();break;
     case 'addtask':openAdd();break;
     case 'day':openDay(el.dataset.key);break;
+    case 'confirm-ok':if(confirmCb){var cbc=confirmCb;confirmCb=null;closeModal();cbc();}break;
     case 'close-modal':closeModal();break;
     case 'ask-save':if(askCb){var ii=document.getElementById('mi');var vv=ii?ii.value:'';var cb=askCb;askCb=null;closeModal();cb(vv);}break;
     case 'it-tgl':case 'it-del':case 'it-edit':itemAct(act,+el.dataset.i);break;
