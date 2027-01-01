@@ -122,24 +122,6 @@ nav{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;justify-conte
 nav button{flex:1;max-width:140px;border:1px solid transparent;background:transparent;border-radius:14px;padding:7px 4px;font-family:inherit;font-weight:800;color:var(--mut);font-size:11.5px;cursor:pointer;transition:.15s}
 nav button svg{width:22px;height:22px;display:block;margin:0 auto 3px}
 nav button.on{background:#fff;color:var(--pri);box-shadow:0 4px 14px rgba(224,122,95,.3),0 2px 0 #f2e3dc;border-color:#f6e6df}
-
-function tipsBlock(){
-  var dayIdx=Math.floor(Date.now()/86400000)%TIPS.length;
-  var cur=tipIdx();
-  if(!(cur>0&&cur<=TIPS.length))cur=dayIdx;
-  return '<div class="sect">Совет для семьи</div>'
-   +'<div class="card"><div class="tiptext">'+esc(TIPS[cur])+'</div>'
-   +'<div class="mbtns"><button class="b3 sm grn" data-act="tip-next">Обновить \\u21bb</button>'
-   +'<span class="hint" style="flex:1;text-align:right;align-self:center">'+(cur+1)+' из '+TIPS.length+'</span></div></div>';
-}
-function tipNext(){
-  var cur=tipIdx();
-  if(!(cur>0&&cur<=TIPS.length))cur=Math.floor(Date.now()/86400000)%TIPS.length;
-  var next=(cur%TIPS.length)+1;
-  try{localStorage.setItem('tipIdx',String(next));}catch(e){}
-  render();
-}
-
 /* ---------- модалка ---------- */
 #overlay{position:fixed;inset:0;background:rgba(59,53,80,.48);z-index:40;display:none;align-items:flex-end;justify-content:center}
 #overlay.show{display:flex}
@@ -197,7 +179,8 @@ header{padding-top:env(safe-area-inset-top)}
 .dot.lost{background:#c94f3d;box-shadow:0 0 0 3px rgba(201,79,61,.14)}
 #toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);background:#3b3550;color:#fff;padding:11px 20px;border-radius:14px;font-size:13.5px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:80;max-width:88vw;text-align:center;box-shadow:0 10px 26px rgba(59,53,80,.3)}
 #toast.show{opacity:1;transform:translateX(-50%)}
-.tiptext{font-size:15px;line-height:1.55;color:var(--tx);margin:2px 0 10px}
+.te{font-size:1.12em;margin-right:6px}
+.tile.done .te{opacity:.55;filter:grayscale(.5)}
 </style>
 </head>
 <body>
@@ -235,6 +218,13 @@ function tlabel(ts){var d=new Date(ts),t=today0(),dd=Math.round((d-t)/86400000);
 function uid(){return 't'+Date.now().toString(36)+Math.floor(Math.random()*1e5).toString(36);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 
+/* ---------- эмодзи дел ---------- */
+var EMO=[[/ночной сон/i,'🌙'],[/дневной сон/i,'🌤️'],[/покупка продуктов|продукт/i,'🛒'],[/детском мире|детский мир/i,'🧸'],[/ванной/i,'🧼'],[/кухн/i,'🧽'],[/гостиной/i,'🛋️'],[/спальн/i,'🛏️'],[/купание/i,'🛁'],[/мультфильм/i,'📺'],[/гигиен/i,'🪥'],[/заработок/i,'💰']];
+function emo(t){if(t&&typeof t.e==='string'&&t.e)return t.e;
+  var s=(t&&t.title)||'';
+  for(var i=0;i<EMO.length;i++)if(EMO[i][0].test(s))return EMO[i][1];
+  return '📌';}
+
 /* ---------- данные ---------- */
 function defTasks(){
   var a=[
@@ -260,6 +250,7 @@ function normTask(t){t=t&&typeof t==='object'?t:{};
   return{id:t.id||uid(),title:t.title||'Дело',recurring:t.recurring!==false,
     shopping:t.shopping===true,earnings:t.earnings===true,pseudo:t.pseudo===true,
     assigned:(t.assigned==='mom'||t.assigned==='dad')?t.assigned:null,
+    e:(typeof t.e==='string'&&t.e)?t.e:null,
     items:Array.isArray(t.items)?t.items.map(function(i){i=i&&typeof i==='object'?i:{};
       return{name:String(i.name||''),done:i.done===true};}):[],
     done:(t.done&&typeof t.done==='object'&&!Array.isArray(t.done))?t.done:{},
@@ -285,13 +276,19 @@ function normalize(p){
 function load(){var raw=null;try{raw=localStorage.getItem(KEY)||localStorage.getItem('bestFamily');}catch(e){}
   var p=null;try{p=raw?JSON.parse(raw):null;}catch(e){p=null;}
   return normalize(p);}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}if(window.__push)__push();}
+function save(){S.rev=(S.rev||0)+1;S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}if(window.__push)__push();}
 function log(text){S.journal.unshift({t:Date.now(),u:S.role,text:text});if(S.journal.length>300)S.journal.length=300;}
 function nm(role){return S.names[role]||'Мама';}
 
 var S=load();
 var tab='tasks';
 var sel=today0();
+var lastDay=fmt(today0());
+setInterval(function(){var nd=fmt(today0());
+  if(nd!==lastDay){var pd=lastDay;lastDay=nd;
+    if(fmt(sel)===pd)sel=today0();
+    log('Начался новый день — отметки дел обновились');
+    save();render();}},30000);
 
 /* ---------- иконки ---------- */
 function icoCheck(){return '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';}
@@ -341,7 +338,7 @@ function tile(t,d){
     +(t.assigned?'<span class="dot '+t.assigned+'"></span><span>'+esc(nm(t.assigned))+'</span>':'<span>Кто?</span>')+'</button>';
   return '<div class="tile card'+cdn+'" data-act="open" data-id="'+t.id+'">'
     +'<div class="circ'+dn+'" data-act="done" data-id="'+t.id+'">'+icoCheck()+'</div>'
-    +'<div class="tmain"><div class="tt">'+esc(t.title)+'</div>'+(sub?'<div class="ts">'+esc(sub)+'</div>':'')+'</div>'
+    +'<div class="tmain"><div class="tt"><span class="te">'+emo(t)+'</span>'+esc(t.title)+'</div>'+(sub?'<div class="ts">'+esc(sub)+'</div>':'')+'</div>'
     +pill
     +'<button class="icb" data-act="edit" data-id="'+t.id+'">'+icoPen()+'</button>'
     +'</div>';
@@ -374,6 +371,36 @@ function moneyTotals(){
   for(k in S.expenses){var days=S.expenses[k].days||{};for(var d in days)exp+=days[d]||0;}
   return{inc:inc,exp:exp};
 }
+function capM(m){var n=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];return n[m].charAt(0).toUpperCase()+n[m].slice(1);}
+function monthStats(y,mo){var mom=0,dad=0,inc=0,exp=0,i,k,d;
+  for(i=0;i<S.tasks.length;i++){var t=S.tasks[i];if(t.pseudo||t.earnings)continue;
+    for(k in t.done){d=pf(k);if(d.getFullYear()===y&&d.getMonth()===mo){var by=t.done[k]&&t.done[k].by;if(by==='mom')mom++;else if(by==='dad')dad++;}}}
+  for(k in S.earnings){d=pf(k);if(d.getFullYear()===y&&d.getMonth()===mo)inc+=S.earnings[k]||0;}
+  for(k in S.expenses){var days=(S.expenses[k]&&S.expenses[k].days)||{};for(var dk in days){d=pf(dk);if(d.getFullYear()===y&&d.getMonth()===mo)exp+=days[dk]||0;}}
+  return{mom:mom,dad:dad,inc:inc,exp:exp};}
+function monthsSeen(){var set={},i,k,d;
+  for(i=0;i<S.tasks.length;i++){for(k in S.tasks[i].done){d=pf(k);set[d.getFullYear()+'-'+d.getMonth()]=1;}}
+  for(k in S.earnings){d=pf(k);set[d.getFullYear()+'-'+d.getMonth()]=1;}
+  for(k in S.expenses){var days=(S.expenses[k]&&S.expenses[k].days)||{};for(var dk in days){d=pf(dk);set[d.getFullYear()+'-'+d.getMonth()]=1;}}
+  var arr=[];for(var key in set){var p=key.split('-');arr.push({y:+p[0],m:+p[1]});}
+  arr.sort(function(a,b){return (b.y-a.y)||(b.m-a.m);});return arr;}
+function monthBlock(){
+  var n=new Date(),y=n.getFullYear(),mo=n.getMonth();
+  var c=monthStats(y,mo);
+  var h='<div class="statrow">'
+   +'<div class="scard"><div class="n" style="color:var(--grn)">'+c.mom+'</div><div class="l">'+esc(S.names.mom)+' — дела</div></div>'
+   +'<div class="scard"><div class="n" style="color:var(--pri)">'+c.dad+'</div><div class="l">'+esc(S.names.dad)+' — дела</div></div></div>'
+   +'<div class="moneyrow">'
+   +'<div class="mcard inc"><div class="lab">Приход</div><div class="val">'+money(c.inc)+'</div></div>'
+   +'<div class="mcard exp"><div class="lab">Расход</div><div class="val">'+money(c.exp)+'</div></div>'
+   +'<div class="mcard tot"><div class="lab">Итого</div><div class="val">'+money(c.inc-c.exp)+'</div></div></div>'
+   +'<div class="hint">'+capM(mo)+' '+y+'</div>';
+  var ms=monthsSeen().filter(function(x){return !(x.y===y&&x.m===mo);});
+  if(ms.length){h+='<div class="hint" style="margin-top:10px">Прошлые месяцы</div><div class="card">';
+    for(var i=0;i<ms.length;i++){var s=monthStats(ms[i].y,ms[i].m);
+      h+='<div class="jent"><div class="jt">'+capM(ms[i].m)+' '+ms[i].y+'</div><div style="font-size:13px;color:#6b5d55">'+esc(S.names.mom)+' '+s.mom+' · '+esc(S.names.dad)+' '+s.dad+' · приход '+money(s.inc)+' · расход '+money(s.exp)+' · итого '+money(s.inc-s.exp)+'</div></div>';}
+    h+='</div>';}
+  return h;}
 function viewFamily(){
   var c=doneCounts(),mt=moneyTotals(),it=mt.inc-mt.exp;
   return '<div class="sect">Кто сейчас за телефоном</div>'
@@ -394,51 +421,12 @@ function viewFamily(){
   +'<div class="mcard inc"><div class="lab">Приход</div><div class="val">'+money(mt.inc)+'</div></div>'
   +'<div class="mcard exp"><div class="lab">Расход</div><div class="val">'+money(mt.exp)+'</div></div>'
   +'<div class="mcard tot"><div class="lab">Итого</div><div class="val">'+money(it)+'</div></div>'
-  +'</div><div class="hint">Приход — суммы заработка, расход — все траты из статистики расходов за все недели</div>'
-  +monthStatsBlock()
+  +'</div><div class="hint">Приход — суммы заработка, расход — все траты за всё время</div>'
+  +'<div class="sect">Статистика за месяц</div>'
+  +monthBlock()
   +'<div class="sect">Семья и синхронизация</div>'
   +syncCardHTML();
 }
-
-function monthStats(ym){
-  var m=0,p=0,inc=0,exp=0,k;
-  for(var i=0;i<S.tasks.length;i++){var dd=S.tasks[i].done||{};
-    for(var key in dd){if(String(key).slice(0,7)!==ym)continue;var by=dd[key]&&dd[key].by;
-      if(by==='mom')m++;else if(by==='dad')p++;}}
-  for(k in S.earnings){if(String(k).slice(0,7)!==ym)continue;inc+=S.earnings[k]||0;}
-  for(k in S.expenses){if(String(k).slice(0,7)!==ym)continue;var days=S.expenses[k].days||{};for(var d in days)exp+=days[d]||0;}
-  return{mom:m,dad:p,inc:inc,exp:exp,net:inc-exp};}
-function monthStatsBlock(){
-  var n=new Date(),ym=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
-  var st=monthStats(ym);
-  var h='<div class="sect">Статистика за месяц — '+MNOM[n.getMonth()]+' '+n.getFullYear()+'</div>'
-   +'<div class="statrow">'
-   +'<div class="scard"><div class="n" style="color:var(--grn)">'+st.mom+'</div><div class="l">'+esc(S.names.mom)+'</div></div>'
-   +'<div class="scard"><div class="n" style="color:var(--pri)">'+st.dad+'</div><div class="l">'+esc(S.names.dad)+'</div></div>'
-   +'</div>'
-   +'<div class="moneyrow">'
-   +'<div class="mcard inc"><div class="lab">Приход</div><div class="val">'+money(st.inc)+'</div></div>'
-   +'<div class="mcard exp"><div class="lab">Расход</div><div class="val">'+money(st.exp)+'</div></div>'
-   +'<div class="mcard tot"><div class="lab">Итого</div><div class="val">'+money(st.net)+'</div></div>'
-   +'</div>';
-  var seen={};
-  var add=function(k){if(k&&k.slice)seen[String(k).slice(0,7)]=1;};
-  var k2;for(k2 in S.earnings)add(k2);
-  for(k2 in S.expenses)add(k2);
-  for(var i=0;i<S.tasks.length;i++){var dd=S.tasks[i].done||{};for(var k3 in dd)add(k3);}
-  var list=Object.keys(seen).filter(function(k){return k&&k!==ym;}).sort().reverse().slice(0,6);
-  if(list.length){
-    h+='<div class="sect">Прошлые месяцы</div><div class="card">';
-    for(var j=0;j<list.length;j++){
-      var ms=monthStats(list[j]);
-      h+='<div class="jent"><div class="jmain"><div class="jt">'+MNOM[+list[j].slice(5,7)-1]+' '+list[j].slice(0,4)+'</div>'
-        +'<div>'+esc(S.names.mom)+': '+ms.mom+' · '+esc(S.names.dad)+': '+ms.dad+' · приход '+money(ms.inc)+' · расход '+money(ms.exp)+' · итого '+money(ms.net)+'</div></div></div>';
-    }
-    h+='</div>';
-  }else{
-    h+='<div class="card"><div class="hint" style="margin:2px 0">Прошлые месяцы появятся здесь автоматически — считается всё то же: дела, приход и расход.</div></div>';
-  }
-  return h;}
 function viewJournal(){
   if(!S.journal.length)return '<div class="sect">Журнал</div><div class="card empty">Пока пусто. Всё, что вы делаете — галочки, пункты списков, суммы, исполнители, порядок дел — появится здесь с именем и временем.</div>';
   var h='<div class="sect">Журнал изменений</div><div class="card">';
@@ -452,8 +440,7 @@ function viewJournal(){
 function viewNotes(){
   return '<div class="sect">Заметки</div>'
   +'<div class="card"><textarea id="notes" placeholder="Дополнительные дела, планы, важная информация — всё, что нужно не забыть. Сохраняется само."></textarea>'
-  +'<div class="hint" id="notesHint">Сохраняется автоматически</div></div>'
-  +tipsBlock();
+  +'<div class="hint" id="notesHint">Сохраняется автоматически</div></div>';
 }
 var notesT=null;
 function onNotes(){var ta=document.getElementById('notes');if(!ta)return;S.notes=ta.value;
@@ -489,9 +476,9 @@ function toggleDone(id){
 function openSheet(id){
   var t=S.tasks.find(function(x){return x.id===id;});if(!t||t.pseudo)return;
   if(t.earnings){openEarn(t);return;}
-  var h=mHead(t.title,'Список пунктов')
+  var h=mHead(emo(t)+' '+t.title,'Список пунктов')
   +'<div class="irow"><div class="circ'+(t.done[fmt(sel)]?' on':'')+'" data-act="done" data-id="'+t.id+'">'+icoCheck()+'</div>'
-  +'<div class="nm" style="cursor:default">'+esc(t.title)+'</div></div>'
+  +'<div class="nm" style="cursor:default">'+emo(t)+' '+esc(t.title)+'</div></div>'
   +'<div style="margin-top:6px">';
   for(var i=0;i<t.items.length;i++){var it=t.items[i];
     h+='<div class="irow"><div class="circ'+(it.done?' on':'')+'" data-act="it-tgl" data-i="'+i+'">'+icoCheck()+'</div>'
@@ -527,7 +514,7 @@ function itemAct(act,i){
 function openEarn(t){
   var ws=fmt(weekStart(sel));
   var v=S.earnings[ws]||0;
-  openModal(mHead(t.title,'Неделя: '+weekLabel(weekStart(sel)))
+  openModal(mHead(emo(t)+' '+t.title,'Неделя: '+weekLabel(weekStart(sel)))
   +'<input type="number" id="earnV" inputmode="decimal" value="'+(v||'')+'" placeholder="Сколько заработано за неделю, ₽">'
   +'<div class="mbtns"><button class="b3 ghost" data-act="close-modal">Отмена</button><button class="b3 grn" data-act="earn-save">Сохранить</button></div>');
   modalEl.dataset.earn=ws;modalEl.dataset.task=t.id;
@@ -676,182 +663,92 @@ function editSave(){
   save();closeModal();render();
 }
 
-/* ---------- семья: синхронизация по коду ---------- */
-var SYNC={ws:null,code:null,cid:'c'+Math.random().toString(36).slice(2,10),st:'off',timer:null,tmo:null,pend:false,wait:false,wt:null};
+/* ---------- семья: синхронизация по коду (MQTT) ---------- */
+var SYNC={ws:null,code:null,cid:'c'+Math.random().toString(36).slice(2,10),st:'off',timer:null,tmo:null,pend:false,wait:false,wt:null,bi:0,rbuf:[],pingT:null,fbc:null};
 var confirmCb=null;
-/* MQTT поверх WebSocket: публичные брокеры, перебор по цепочке */
-var BROKERS=['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
-var M={ws:null,buf:new Uint8Array(0),pingT:null,attT:null,sub:false,lastPushed:null};
-var TENC=null,TDEC=null;
-try{TENC=new TextEncoder();TDEC=new TextDecoder('utf-8');}catch(e){}
-function enc(s){return TENC?TENC.encode(s):null;}
-function mLenV(n){var a=[];do{var d=n%128;n=Math.floor(n/128);if(n>0)d|=128;a.push(d);}while(n>0);return a;}
-function mFrame(b1,body){var a=[b1].concat(mLenV(body.length));for(var i=0;i<body.length;i++)a.push(body[i]);return new Uint8Array(a);}
-function mConnect(cid){
-  var id=enc(cid),b=[0,4,77,81,84,84,4,2,0,60];
-  b.push((id.length>>8)&255,id.length&255);
-  for(var i=0;i<id.length;i++)b.push(id[i]);
-  return mFrame(0x10,b);}
-function mSub(topic){
-  var t=enc(topic),b=[0,1];
-  b.push((t.length>>8)&255,t.length&255);
-  for(var i=0;i<t.length;i++)b.push(t[i]);
-  b.push(0);return mFrame(0x82,b);}
-function mPub(topic,str){
-  var t=enc(topic),p=enc(str),b=[];
-  b.push((t.length>>8)&255,t.length&255);
-  for(var i=0;i<t.length;i++)b.push(t[i]);
-  for(var j=0;j<p.length;j++)b.push(p[j]);
-  return mFrame(0x30,b);}
-function topicOf(){return 'lsfam/'+SYNC.code;}
-function concatU(a,b){var r=new Uint8Array(a.length+b.length);r.set(a,0);r.set(b,a.length);return r;}
-function feedBytes(u8){
-  if(u8&&u8.length)M.buf=concatU(M.buf,u8);
-  var buf=M.buf,pos=0;
-  while(true){
-    if(buf.length-pos<2)break;
-    var b0=buf[pos],ml=0,mul=1,idx=-1;
-    for(var i=0;i<4;i++){
-      var at=pos+1+i;if(at>=buf.length){break;}
-      var d=buf[at];ml+=(d&127)*mul;mul*=128;
-      if((d&128)===0){idx=pos+2+i;break;}
-    }
-    if(idx<0)break;
-    var end=idx+ml;if(buf.length<end)break;
-    procPacket(b0,buf.slice(idx,end));
-    pos=end;
-  }
-  M.buf=buf.slice(pos);}
-function procPacket(b0,body){
-  var t=b0>>4;
-  if(t===2){ // CONNACK
-    if(body.length>=2&&body[0]===0&&body[1]===0){
-      if(M.ws&&M.ws.readyState===1){try{M.ws.send(mSub(topicOf()));}catch(e){}}
-    }else{if(M.ws){try{M.ws.close();}catch(e){}}}
-    return;}
-  if(t===9){ // SUBACK
-    M.sub=true;SYNC.st='on';updateSyncUI();
-    clearInterval(M.pingT);
-    M.pingT=setInterval(function(){if(M.ws&&M.ws.readyState===1){try{M.ws.send(mFrame(0xC0,[]));}catch(e){}}},30000);
-    syncSend({t:'req',from:SYNC.cid});
-    if(SYNC.pend){SYNC.pend=false;syncSend({t:'upd',from:SYNC.cid,s:snapshot()});}
-    return;}
-  if(t===3){ // PUBLISH
-    try{
-      var qos=(b0>>1)&3,pos=2;
-      var tl=(body[0]<<8)|body[1];
-      var topic=TDEC.decode(body.slice(2,2+tl));
-      pos=2+tl;
-      if(qos>0)pos+=2;
-      var pl=TDEC.decode(body.slice(pos));
-      var m=JSON.parse(pl);
-      if(m)onSyncMsg(m);
-    }catch(e){}
-    return;}
+var BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+
+function utf8b(s){var bin=unescape(encodeURIComponent(s)),out=[];for(var i=0;i<bin.length;i++)out.push(bin.charCodeAt(i));return out;}
+function mlen(n){var b=[];do{var x=n%128;n=Math.floor(n/128);if(n>0)x|=128;b.push(x);}while(n>0);return b;}
+function pkt(hd,body){var l=mlen(body.length);var a=new Uint8Array(1+l.length+body.length);a[0]=hd;for(var i=0;i<l.length;i++)a[1+i]=l[i];for(var j=0;j<body.length;j++)a[1+l.length+j]=body[j];return a;}
+function strB(s){var u=utf8b(s);return [u.length>>8&255,u.length&255].concat(u);}
+function mqttTopic(){return 'bestfam-'+SYNC.code;}
+function stopPing(){if(SYNC.pingT){clearInterval(SYNC.pingT);SYNC.pingT=null;}}
+
+function mqttOpen(){
+  if(!SYNC.code||SYNC.ws)return;
+  var url=BROKERS[SYNC.bi%BROKERS.length];
+  var ws=null;
+  try{ws=new WebSocket(url);ws.binaryType='arraybuffer';}catch(e){nextBroker();return;}
+  SYNC.ws=ws;SYNC.rbuf=[];
+  SYNC.fbc=setTimeout(function(){if(SYNC.ws===ws){try{ws.close();}catch(e){}}},7000);
+  ws.onopen=function(){mqttConnect();};
+  ws.onmessage=function(e){mqttFeed(e.data);};
+  ws.onclose=function(){if(SYNC.ws!==ws)return;SYNC.ws=null;stopPing();clearTimeout(SYNC.fbc);SYNC.st='off';updateSyncUI();nextBroker();};
+  ws.onerror=function(){try{ws.close();}catch(e){}};
 }
-
-var MNOM=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-var TIPS=[
- 'Целуйте друг друга при встрече и уходе — 10 секунд в день держат связь крепче, чем любые разговоры.',
- 'Договоритесь: в споре обсуждаете поступок, а не личность. «Я расстроилась, когда…» вместо «Ты всегда…».',
- 'Устали — скажите об этом вслух. Усталость, о которой молчат, читается как обида.',
- 'Раз в неделю спрашивайте друг друга: «Что я могу сделать, чтобы тебе было легче?» — и делайте.',
- 'Ребёнку важнее всего не идеальные родители, а спокойные. Сначала выдохните, потом воспитывайте.',
- 'Похвалите ребёнка за усилие, а не только за результат. «Ты так старался» работает лучше «Молодец».',
- 'Кладите ребёнка спать в одно и то же время — вечером станет свободнее и вам.',
- 'Не выясняйте отношения при ребёнке. Договоритесь о знаке: если спор накаляется — «поговорим позже».',
- 'Делите дела по силам, а не пополам. Кто-то моет посуду медленнее, но зато никто не выгорает.',
- 'Готовьте вдвоём по выходным. Это и отдых, и разговор, и горячий ужин.',
- 'Заведите конверт «непредвиденное» — сумма, которую не жалко потратить без обсуждения.',
- 'Пишите траты в приложение, а не в памяти головы. Записанные траты не ссорят.',
- 'Копите на общую цель — даже маленькую. Копилка с именем объединяет лучше, чем математика.',
- 'Сравнивайте себя только с собой месяц назад, а не с чужими семьями из соцсетей.',
- 'Говорите спасибо за бытовую мелочь — за вынесенный мусор тоже. Привычка благодарить дешева и бесценна.',
- 'Раз в месяц — ваш вечер без ребёнка: бабушка, кинотеатр или просто прогулка вдвоём.',
- 'Когда ребёнок плачет, сначала прижмите, потом разбирайтесь в причине. Объятия работают быстрее слов.',
- 'Не «стоп» без объяснений, а «вместо этого давай…» — запрет плюс альтернатива спасают детские слёзы.',
- 'Малыш копирует вас, а не слушает советы. Хотите, чтобы читал — читайте при нём.',
- 'Фотографируйте обычные дни. Именно их потом не хватает больше всего.',
- 'Спорите о деньгах с цифрами, а не с эмоциями: общие списки и приложение вместо «ты всё спускаешь».',
- 'Пусть у каждого будет личное время — час без вопросов и просьб. Это не эгоизм, это перезагрузка.',
- 'Не жалуйтесь на друг друга родителям и подругам. Жалоба забывается, а обида остаётся.',
- 'Улыбнитесь друг другу с утра — день с улыбки проходит мягче, чем день с «ты выключил будильник?».',
- 'Если накричали на ребёнка — извинитесь. Дети уважают родителей, которые умеют признавать ошибки.',
- 'Носите с собой маленькие радости: любимый чай, песня, записка в кармане — батарейка настроения.',
- 'Разговаривайте 15 минут в день без телефона — глаза в глаза. Это лучшее «общение» из всех.',
- 'Планируйте неделю вместе за 10 минут в воскресенье: кто, что и когда. Меньше сюрпризов — меньше споров.'
-];
-function tipIdx(){var v=0;try{v=parseInt(localStorage.getItem('tipIdx')||'0',10)||0;}catch(e){}return v;}
-
-var toastT=null;
-function toast(t){var el=document.getElementById('toast');
-  if(!el){el=document.createElement('div');el.id='toast';document.body.appendChild(el);}
-  el.textContent=t;el.classList.add('show');clearTimeout(toastT);
-  toastT=setTimeout(function(){el.classList.remove('show');},2800);}
-
-function askConfirm(title,sub,okText,cb){confirmCb=cb;
-  openModal(mHead(title)+(sub?'<div class="hint" style="margin:2px 0 4px">'+esc(sub)+'</div>':'')
-  +'<div class="mbtns"><button class="b3 ghost" data-act="confirm-no">Отмена</button><button class="b3 cor" data-act="confirm-ok">'+esc(okText)+'</button></div>');}
-
-function snapshot(){var s=JSON.parse(JSON.stringify(S));
-  if(s.journal&&s.journal.length>150)s.journal=s.journal.slice(0,150);return s;}
-
-function genFamCode(){var ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='';for(var i=0;i<6;i++)s+=ch[Math.floor(Math.random()*ch.length)];return s;}
-function statusText(){return SYNC.st==='on'?'Подключено — синхронизация работает':(SYNC.st==='conn'?'Подключаюсь…':'Нет сети, переподключаюсь…');}
-function dotClass(){return SYNC.st==='on'?'live':(SYNC.st==='conn'?'wait':'lost');}
-function updateSyncUI(){var els=document.querySelectorAll('.syncstat');
-  for(var i=0;i<els.length;i++)els[i].innerHTML='<span class="dot '+dotClass()+'"></span><span>'+esc(statusText())+'</span>';}
-
+function nextBroker(){SYNC.bi++;if(SYNC.code){SYNC.timer=setTimeout(function(){SYNC.timer=null;mqttOpen();},2500);}}
+function mqttConnect(){
+  clearTimeout(SYNC.fbc);
+  var id=('fam'+SYNC.cid+Math.floor(Math.random()*1000)).replace(/[^a-zA-Z0-9]/g,'').slice(0,20);
+  var body=strB('MQTT').concat([0x04,0x02,0x00,0x3C]).concat(strB(id));
+  mqttRaw(pkt(0x10,body));
+}
+function mqttSubscribe(){
+  SYNC.st='on';updateSyncUI();
+  var pid=1;
+  var body=[pid>>8&255,pid&255].concat(strB(mqttTopic())).concat([0x00]);
+  mqttRaw(pkt(0x82,body));
+  stopPing();
+  SYNC.pingT=setInterval(function(){try{if(SYNC.ws&&SYNC.ws.readyState===1)SYNC.ws.send(pkt(0xC0,[]));}catch(e){}},25000);
+  syncSend();
+}
+function mqttFeed(data){
+  var u=new Uint8Array(data);
+  for(var i=0;i<u.length;i++)SYNC.rbuf.push(u[i]);
+  var guard=0;
+  while(SYNC.rbuf.length>1&&guard++<50){
+    var b=SYNC.rbuf[0],type=b>>4,mult=1,len=0,idx=1,d;
+    do{if(idx>=SYNC.rbuf.length)return;d=SYNC.rbuf[idx++];len+=(d&127)*mult;mult*=128;}while(d&128);
+    if(SYNC.rbuf.length<idx+len)return;
+    var body=SYNC.rbuf.slice(idx,idx+len);
+    SYNC.rbuf=SYNC.rbuf.slice(idx+len);
+    if(type===2){
+      if(body[0]&1){if(SYNC.ws){SYNC.ws.onclose=null;try{SYNC.ws.close();}catch(e){}SYNC.ws=null;}SYNC.st='off';updateSyncUI();nextBroker();return;}
+      mqttSubscribe();
+    }else if(type===3){
+      var tl=(body[0]<<8)|body[1];
+      var payload=body.slice(2+tl);
+      var s='';
+      try{s=decodeURIComponent(escape(String.fromCharCode.apply(null,payload)));}catch(e){continue;}
+      var m=null;try{m=JSON.parse(s);}catch(e){m=null;}
+      if(m)onSyncMsg(m);
+    }
+  }
+}
+function mqttRaw(a){if(SYNC.ws&&SYNC.ws.readyState===1){try{SYNC.ws.send(a);}catch(e){SYNC.pend=true;}}}
 function syncClose(clearCode){
   if(clearCode!==false)SYNC.code=null;
-  clearTimeout(SYNC.timer);SYNC.timer=null;
-  clearInterval(M.pingT);M.pingT=null;
-  clearTimeout(M.attT);M.attT=null;
-  M.sub=false;M.buf=new Uint8Array(0);
-  if(SYNC.ws){var w=SYNC.ws;SYNC.ws=null;M.ws=null;w.onclose=null;w.onerror=null;w.onmessage=null;w.onopen=null;try{w.close();}catch(e){}}
-  SYNC.st='off';}
-function tryWss(n){
-  if(!SYNC.code)return;
-  if(n>=BROKERS.length){
-    SYNC.st='off';updateSyncUI();
-    SYNC.timer=setTimeout(function(){if(SYNC.code)tryWss(0);},6000);return;}
-  var ws;
-  try{ws=new WebSocket(BROKERS[n]);}catch(e){tryWss(n+1);return;}
-  try{ws.binaryType='arraybuffer';}catch(e){}
-  SYNC.ws=ws;M.ws=ws;M.sub=false;M.buf=new Uint8Array(0);
-  M.attT=setTimeout(function(){try{ws.close();}catch(e){}},7000);
-  ws.onopen=function(){
-    clearTimeout(M.attT);
-    try{ws.send(mConnect(SYNC.cid));}catch(e){try{ws.close();}catch(e2){}}};
-  ws.onmessage=function(e){
-    var u8=null;
-    if(e.data instanceof ArrayBuffer)u8=new Uint8Array(e.data);
-    else if(e.data&&e.data.buffer)u8=new Uint8Array(e.data.buffer);
-    if(u8)feedBytes(u8);};
-  ws.onclose=function(){
-    M.ws=null;SYNC.ws=null;M.sub=false;
-    clearInterval(M.pingT);M.pingT=null;
-    if(SYNC.code){SYNC.st='off';updateSyncUI();
-      clearTimeout(SYNC.timer);SYNC.timer=setTimeout(function(){tryWss((n+1)%BROKERS.length);},4000);}};
-  ws.onerror=function(){try{ws.close();}catch(e){}};}
+  clearTimeout(SYNC.timer);SYNC.timer=null;clearTimeout(SYNC.fbc);SYNC.fbc=null;stopPing();
+  if(SYNC.ws){var w=SYNC.ws;SYNC.ws=null;w.onclose=null;w.onerror=null;w.onmessage=null;w.onopen=null;try{w.close();}catch(e){}}
+  SYNC.st='off';SYNC.rbuf=[];}
 function syncConnect(code){
-  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-  syncClose(false);SYNC.code=code;SYNC.st='conn';updateSyncUI();
-  tryWss(0);}
-function syncSend(o){
-  if(M.ws&&M.ws.readyState===1&&M.sub){
-    try{M.ws.send(mPub(topicOf(),JSON.stringify(o)));}catch(e){if(o.t==='upd')SYNC.pend=true;}
-  }else if(o.t==='upd')SYNC.pend=true;}
+  syncClose(false);SYNC.code=code;SYNC.st='conn';updateSyncUI();SYNC.bi=0;mqttOpen();}
+function syncSend(){
+  if(SYNC.ws&&SYNC.ws.readyState===1){
+    var msg={cid:SYNC.cid,rev:S.rev||0,ts:S.ts||0,s:snapshot()};
+    try{mqttRaw(pkt(0x31,strB(mqttTopic()).concat(utf8b(JSON.stringify(msg)))));}
+    catch(e){SYNC.pend=true;}}
+  else SYNC.pend=true;}
 function onSyncMsg(m){
   if(!SYNC.code)return;
-  if(m.t==='req'){syncSend({t:'state',from:SYNC.cid,to:m.from,s:snapshot()});return;}
-  if(m.t==='state'&&m.to===SYNC.cid&&m.from!==SYNC.cid){
-    applyRemote(m.s);
-    if(SYNC.wait){SYNC.wait=false;clearTimeout(SYNC.wt);toast('Данные семьи загружены');}
-    return;}
-  if(m.t==='upd'&&m.from!==SYNC.cid)applyRemote(m.s);}
-function applyRemote(s){
+  if(!m||m.cid===SYNC.cid||!m.s)return;
+  applyRemote(m.s,m.rev,m.ts);}
+function applyRemote(s,rev,ts){
   if(!s||typeof s!=='object')return;
+  rev=rev||0;ts=ts||0;
+  var lr=S.rev||0,lt=S.ts||0;
+  if(rev<lr||(rev===lr&&ts<=lt))return;
   var keepRole=S.role;
   var ta=document.getElementById('notes');
   var localNotes=(ta&&document.activeElement===ta)?ta.value:null;
@@ -861,19 +758,15 @@ function applyRemote(s){
   if(overlay.classList.contains('show')){window.__pr=true;return;}
   var nEl=document.getElementById('notes');
   if(nEl&&document.activeElement===nEl){window.__pr=true;return;}
-  window.__pr=false;render();}
+  window.__pr=false;render();
+  if(SYNC.wait){SYNC.wait=false;clearTimeout(SYNC.wt);toast('Данные семьи загружены');}}
 window.__push=function(){if(!SYNC.code)return;clearTimeout(SYNC.tmo);
   SYNC.tmo=setTimeout(function(){
-    if(!SYNC.code)return;
-    if(!M.ws||M.ws.readyState!==1||!M.sub){SYNC.pend=true;return;}
-    var str=JSON.stringify(snapshot());
-    if(str===M.lastPushed){SYNC.pend=false;return;}
-    M.lastPushed=str;SYNC.pend=false;
-    try{M.ws.send(mPub(topicOf(),str));}catch(e){SYNC.pend=true;}
-  },350);};
-window.addEventListener('online',function(){if(SYNC.code)syncConnect(SYNC.code);});
+    if(!SYNC.ws||SYNC.ws.readyState!==1){SYNC.pend=true;return;}
+    syncSend();},350);};
+window.addEventListener('online',function(){if(SYNC.code&&!SYNC.ws){SYNC.st='conn';updateSyncUI();mqttOpen();}});
 document.addEventListener('visibilitychange',function(){
-  if(!document.hidden&&SYNC.code&&(!SYNC.ws||SYNC.ws.readyState>1))syncConnect(SYNC.code);});
+  if(!document.hidden&&SYNC.code&&(!SYNC.ws||SYNC.ws.readyState>1)){SYNC.st='conn';updateSyncUI();mqttOpen();}});
 
 function famCreate(){var code=genFamCode();
   try{localStorage.setItem('familyCode',code);}catch(e){}
@@ -885,7 +778,7 @@ function famJoin(){
     try{localStorage.setItem('familyCode',code);}catch(e){}
     SYNC.wait=true;clearTimeout(SYNC.wt);
     SYNC.wt=setTimeout(function(){SYNC.wait=false;
-      if(SYNC.st==='on')syncSend({t:'upd',from:SYNC.cid,s:snapshot()});updateSyncUI();},3500);
+      if(SYNC.st==='on')syncSend();updateSyncUI();},3500);
     syncConnect(code);closeModal();toast('Подключаюсь к семье '+code+'…');});}
 function famLeave(){askConfirm('Выйти из семьи?','Синхронизация прекратится, данные останутся на этом телефоне.','Выйти',function(){
   syncClose(true);try{localStorage.removeItem('familyCode');}catch(e){}
@@ -965,7 +858,6 @@ document.addEventListener('click',function(e){
     case 'et-down':moveTask(1);break;
     case 'et-del':delTask();break;
     case 'et-save':editSave();break;
-    case 'tip-next':tipNext();break;
   }
 });
 document.addEventListener('keydown',function(e){
